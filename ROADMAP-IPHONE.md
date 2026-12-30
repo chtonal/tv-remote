@@ -309,7 +309,7 @@ routable değildir.
 Aynı tarama 6 dosyada daha gercek alt ag onekini buldu (`test/*.js`, `lib/discovery.js`,
 `tools/refresh-ircc-reference.js`, `ios/INSTALL.md`, `public/index.html`) →
 31 daha değişiklik. **Bunlar test verisiydi ve düzeltme 4 testi kırdı:**
-`test/mdns.test.js` IP'yi hem *string* hem *byte dizisi* (`[192,168,50,90]`)
+`test/mdns.test.js` IP'yi hem *string* hem *byte dizisi* (`[203,0,113,90]`)
 kullanıyordu; ilk sanitize sadece string'i değiştirdiği için paket ile
 beklenen değer uyuşmaz oldu. Byte dizileri de düzeltildi → 42/42 geri geldi.
 
@@ -387,6 +387,35 @@ ve `lib/discovery.js` arasında **tutarlı** çıktı. Şüphe boşa gitti.
 çalışır) · büyük dosya yok · toplam 608K · `NSLocalNetworkUsageDescription`
 var · 9 env değişkeninin tamamı belgelendi · versiyonlar tutarlı
 (Node 1.1.0 / iOS 1.0.0 — ilk sürüm).
+
+### ✅ Yapılanlar — iOS cihazda doğrulanan keşif + kontrol (9. oturum)
+
+Native iOS app (Yol C) **gerçek iPhone'da uçtan uca doğrulandı**: Bonjour keşfi iki TV'yi
+de listeliyor, `detect` modu doğru buluyor, REST komutları TV'ye ulaşıyor. Bu sırada üç
+gerçek hata **cihaz loglarıyla** (`idevicesyslog`) teşhis edilip düzeltildi:
+
+| # | Sorun | Kök neden | Düzeltme |
+|---|-------|-----------|----------|
+| 1 | Keşif TV'yi buluyor ama **IP çözülemiyordu** | `NWBrowser` `.service` endpoint veriyor; `NWConnection` ile çözünce `remoteEndpoint` **`.service`'te kalıyor** (`.hostPort`'a dönmüyor) + TCP connect timeout. Cihazda doğrulandı (`status=satisfied, state=ready` ama host yok). | **`NetService` (DNS-SD)** — TCP bağlamaz, SRV+A'yı çözüp `hostName`+`addresses` döner; `addressesToIPv4` (sockaddr_in family@0/sin_addr@4 + `inet_ntop`); strong ref (`resolvingServices`) + dedupe (`resolvingNames`). |
+| 2 | `detect`/`probeSimple` **sonsuza dek asılı** | `SimpleIP.swift`'de `TCPSession` local temporary + tüm closure'lar `[weak self]` → `.start()` sonrası **hemen dealloc** → `continuation` hiç resume olmadı (*SWIFT TASK CONTINUATION MISUSE*). | Statik registry `retainSelf`/`releaseSelf` — continuation her yolda tam resume. |
+| 3 | **"PSK gerekli" yanlış pozitif** | `getState()` `.rest` sorguları `quietRest` ile sarılı → hatalar **yutulup nil**; power+volume nil olunca "PSK gerekli" **tahmin** ediliyordu (gerçek neden: bağlantı/timeout). | Power sorgusunun hatası yakalanıp **gerçek `BraviaError`** (auth/offline/timeout) fırlatılıyor. |
+
+**Ayrıca:** `detect()` hard-timeout race (`withTaskGroup`: probe vs `Task.sleep`) — probe'lar
+asılı kalırsa detect bloklanmasın; `timeoutMs` 1800→5000 (TV HTTP yanıtı 1.8s'yi aşabiliyordu).
+
+**Cihazda doğrulanan sonuç (IP'ler TEST-NET-3 — gerçek ağ maskeleme):**
+```text
+REGISTER TV: 203.0.113.247 name=KDL-43W805C → detect OK (rest), komut çalışıyor
+REGISTER TV: 203.0.113.90  name=KD-55X8505C → detect OK (rest)
+```
+> **Not — keşif PSK kullanmaz:** mDNS/Bonjour keşfi PSK ile ilgili değildir; PSK sadece
+> **kontrol** (`X-Auth-PSK`) içindir. Bir TV'nin taramada görünmemesi PSK kaynaklı OLAMAZ;
+> ya o anki DNS-SD çözümü başarısızdır (intermittent `-72007`) ya da TV ağda yoktur
+> (ARP `<incomplete>`). Teşhis: `ping` + `curl /sony/system` + ARP tablosu. (Bu oturumda
+> KD-55X8505C'nin "control edilememesi" aslında TV'nin ağda olmamasıymış — app bug'ı değil.)
+
+> **Yöntem notu:** Üç hata da cihaz loglarıyla teşhis edildi — kodu okuyarak değil.
+> "PSK gerekli" bir red herring'di; curl+ping+ARP TV'nin ağda olmadığını gösterdi.
 
 ### ⏳ Yapılmayanlar (bilinçli olarak ertelendi)
 
@@ -1003,7 +1032,7 @@ Sunucu tamamen kalkar: **iPhone doğrudan TV'ye bağlanır.** Widget, Siri, hapt
 | REST JSON-RPC (`POST /sony/system`, `X-Auth-PSK` header) | `URLSession` + JSON `httpBody` |
 | IRCC-IP SOAP (`POST /sony/ircc`, `SOAPACTION` header) | `URLSession` (aynı header'lar) |
 | Simple IP control (TCP 20060, 24 bayt `*S…\n`) | `Network.framework` → `NWConnection` (ham TCP) |
-| mDNS keşfi (`_ip-control._tcp`, `_androidtvremote2._tcp`, `_sony._tcp`) | `NWBrowser` (Bonjour) |
+| mDNS keşfi (`_ip-control._tcp`, `_androidtvremote2._tcp`, `_sony._tcp`) | `NWBrowser` (Bonjour) + **`NetService` (DNS-SD)** — `.service` endpoint IP çözümü için (bkz. 9. oturum) |
 | `IRCC` / `SIMPLE_IR` kod tabloları (`:21-92`) | Swift dictionary/enum — **birebir taşınabilir** |
 | `Bravia.detect()` (REST + Simple paralel probe) | `TaskGroup` ile aynı mantık |
 | `getState()` (Promise.allSettled deseni) | `async let` / `TaskGroup` |

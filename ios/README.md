@@ -7,8 +7,10 @@
 > **Not (güncel — DOĞRULANDI ✅):** Kod **Linux'ta (Pop!_OS) derlendi + iPhone'a kuruldu** —
 > macOS gerekmeden, **xtool** (çapraz-platform Xcode alternatifi) + ücretsiz Apple ID ile.
 > İlk gerçek derleme 5 Swift derleyici hatası düzeltilerek başarılı oldu (commit `14fc000`);
-> Discovery service resolution ilavesiyle (commit `e6ad9d6`) app cihazda çalışıyor.
-> Tam Linux recipe → aşağıdaki **"Linux'ta derleme + kurulum (xtool)"** bölümü.
+> app cihazda **uçtan uca doğrulandı**: Bonjour keşfi (NetService/DNS-SD) iki TV'yi listeliyor,
+> `detect` + REST komutları çalışıyor. Cihazda teşhis edilen 3 hata düzeltildi (commit `c71bfe7`,
+> `1e03c52`) → aşağıdaki **"Keşif + kontrol — cihazda doğrulanan dersler"** bölümü.
+> Tam Linux recipe → **"Linux'ta derleme + kurulum (xtool)"** bölümü.
 
 > ## 📲 iPhone'a nasıl kurarım?
 >
@@ -36,7 +38,7 @@
 | `IRCC` / `SIMPLE_IR` kod tabloları | `IRCC.swift` — birebir port |
 | `Bravia.detect()` (REST + Simple paralel probe) | `BraviaClient.detect()` — `TaskGroup` |
 | `getState()` / `execute()` | aynı API, Swift `async/await` |
-| mDNS keşfi (`lib/discovery.js`) | `Discovery.swift` — `NWBrowser` |
+| mDNS keşfi (`lib/discovery.js`) | `Discovery.swift` — `NWBrowser` + `NetService` (DNS-SD) |
 | `data/tvs.json` kalıcılığı | `TVStore.swift` — Application Support JSON |
 
 ## Gereksinimler
@@ -121,6 +123,37 @@ iOS 14+ **yerel ağ gizliliği** ve **Bonjour** izinsiz çalışmaz:
 - `NSBonjourServices` **eksikse `NWBrowser` hiç sonuç dönmez** (sessiz başarısızlık) — en yaygın hata.
 - İzin kullanıcı **reddederse** geri kazanılmanın tek yolu: Ayarlar → Gizlilik ve Güvenlik → Yerel Ağ. Uygulama bunu `Discovery.swift` içinde "Ayarları aç" bağlantısıyla yönlendirir.
 - `NSAppTransportSecurity → NSAllowsLocalNetworking = true`: TV'ler düz HTTP (80) konuşur; ATS varsayılan olarak engeller.
+
+## Keşif + kontrol — cihazda doğrulanan dersler
+
+App gerçek iPhone'da uçtan uca doğrulandı (iki Sony Bravia TV keşfi + REST komutları).
+Bu sırada **cihaz loglarıyla** (`idevicesyslog`) teşhis edilen üç önemli ders:
+
+### 1. DNS-SD çözümü: `NetService`, `NWConnection` değil
+`NWBrowser` TV'leri bulur (PTR/SRV) ama sonuç `.service` endpoint gelir. Bu endpoint'i
+**`NWConnection` ile çözmek ÇALIŞMAZ** — cihazda doğrulandı: `remoteEndpoint` `.service`'te
+kalır (`.hostPort`'a dönmez), TCP connect (`*.local:6466`) timeout olur. Doğru yol:
+**`NetService` (DNS-SD)** — `resolve(withTimeout:)` SRV+A'yı çözer, TCP bağlamaz,
+`hostName` + `addresses` döner. `addresses` (sockaddr blob) → IPv4: `sa_family` 0. ofsette,
+`sin_addr` 4. ofsette (`inet_ntop`). `NetService` instance'ları resolve sırasında **strong
+reference** ile tutulmalı + aynı service tekrar çözülmemeli (`resolvingNames` dedupe).
+
+### 2. SimpleIP: continuation sızıntısı (TCPSession dealloc)
+`SimpleIPTransport.request` içinde `TCPSession(...).start()` local temporary oluşturur; tüm
+closure'lar `[weak self]` yakaladığı için instance `.start()` sonrası **hemen dealloc olur** →
+timeout work + state handler `self=nil` → `CheckedContinuation` **hiç resume olmaz** →
+`probeSimple`/`detect` sonsuza dek asılı kalır (syslog: *SWIFT TASK CONTINUATION MISUSE*).
+Çözüm: aktif oturumlar statik registry'de strong reference (`retainSelf`/`releaseSelf`).
+
+### 3. Hata surface etme: "PSK gerekli" Yanlış pozitif
+`getState()` `.rest` sorguları `quietRest` ile sarılı → **tüm hatalar yutulup nil** döner.
+Power+volume nil olunca "PSK gerekli" (`needsPsk`) **tahmin** edilirdi; oysa gerçek neden
+bağlantı/zaman aşımı olabiliyordu. Düzeltme: power sorgusunun hatası yakalanıp **gerçek
+`BraviaError`** fırlatılır.
+
+> **Keşif PSK kullanmaz** — PSK sadece kontrol (`X-Auth-PSK`) içindir. Bir TV'nin taramada
+> görünmemesi PSK kaynaklı olamaz: ya o anki DNS-SD çözümü başarısızdır (intermittent
+> `-72007`) ya da TV ağda yoktur. Teşhis: `ping` + `curl -X POST .../sony/system` + `arp`.
 
 ## TV tarafı hazırlığı (ana projeyle aynı)
 
