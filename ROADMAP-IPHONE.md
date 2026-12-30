@@ -61,9 +61,9 @@ Ana projeden **tamamen ayrık** `ios/` klasörü: XcodeGen `project.yml`,
 `IRCC`/`SimpleIR` tabloları, `Discovery` (`NWBrowser`), `TVStore`, SwiftUI
 arayüz (`ContentView`, `RemoteView`, `AddTVView`, `EditTVView`).
 
-> ⚠️ **Bu Linux makinesinde Swift araç zinciri yok → kod DERLENMEDİ.**
-> `ios/README.md`'deki "Mac'te derleme — doğrulama kontrol listesi" 8 madde
-> ile ilk derlemede nelerin kontrol edilmesi gerektiğini sıralıyor.
+> ✅ **Kod Linux'ta (Pop!_OS) derlendi + iPhone'a kuruldu** (xtool + ücretsiz Apple ID, macOS'siz).
+> İlk gerçek derleme 5 Swift hatası düzeltilerek başarılı (commit `14fc000`); app cihazda çalışıyor.
+> Tam Linux recipe → `ios/README.md` "Linux'ta derleme + kurulum (xtool)" + Faz 3.5 aşağıda.
 > Bilinerek yapılan tek değişiklik: IRCC/SIMPLE_IR tabloları **elle yazılmadı**,
 > `tools/emit-ircc-swift.js` ile `lib/bravia.js`'ten üretiliyor (drift koruması,
 > `npm run verify` ile kontrol edilir).
@@ -392,11 +392,11 @@ var · 9 env değişkeninin tamamı belgelendi · versiyonlar tutarlı
 
 - Faz 2.4 yerel TLS (mkcert), Faz 2.5 otomatik TV yeniden bulma,
   Faz 4 (widget/Siri/haptics).
-- **Swift kodu hâlâ derlenmedi** — Linux'ta Swift araç zinciri yok. 16 dosya statik
-  incelenip derleyici hatası verebilecek yapılar düzeltildi (commit `e83fab3`), protokol
-  sadakati `lib/bravia.js` ile çapraz-doğrulandı; **kesin doğrulama macOS/CI (`xcodebuild`)
-  gerektirir** — ilk gerçek derleme `ios-build.yml` (GitHub Actions) ile yapılacak.
-  Sideload/dağıtım + 7-gün sınırı + TrollStore/SideStore/UDID karşılaştırması → **Faz 3.5**.
+- **Swift kodu Linux'ta derlendi + cihazda çalışıyor** ✅ — xtool (Pop!_OS) + ücretsiz Apple ID,
+  macOS'siz. İlk gerçek derleme 5 Swift hatası düzeltilerek başarılı (commit `14fc000`);
+  Discovery service resolution ilavesi (commit `e6ad9d6`). 16 dosya statik incelenip
+  derleyici yapıları düzeltilmişti (commit `e83fab3`), protokol sadakati `lib/bravia.js` ile
+  çapraz-doğrulandı. Sideload/dağıtım + 7-gün sınırı + TrollStore/SideStore/UDID → **Faz 3.5**.
 
 > **Kapatılanlar bu oturumda:** P1-5 (mDNS — üç ayrı hata, canlı doğrulandı),
 > P2-15 (dosya izinleri 600/700), P2-16 (CORS opt-in).
@@ -1072,6 +1072,13 @@ adım **imzalama + iPhone'a kurulum** — Apple kimliği + bir araç gerekir:
 > **(b)** SideStore ilk kurulum OS'ü belirsiz (alternatif: bir Win/macOS ile ilk kurulum, sonrası
 > SideStore otomatik yeniler); **(c)** UDID servisi (~$7-20/yıl, 1 yıl, OS-bağımsız). CI imzasız
 > `.ipa`'yı public repoda ücretsiz üretir; xtool ile lokal derleyip imzalamak da seçenek.
+>
+> **✅ DOĞRULANDI (bu oturumda, Pop!_OS 26.04):** xtool 2.0.0-beta.6 + Swift 6.4.4 (swiftly,
+> `--platform ubuntu24.04`) + XcodeGen (kaynaktan derlendi) + libxml2/ICU compat shim ile
+> `.xcodeproj` derlendi; `xtool auth` + `xtool xcode install Xcode.xip` (iOS SDK) + `xtool dev run`
+> ile free Apple ID imzalama + iPhone'a kurulum + developer-profile trust **başarılı** (app çalışıyor).
+> Tam recipe + tuzaklar (cihaz kaydı `dev run`'da, USB/Trust/Developer Mode, 7-gün, RX stall) →
+> **`ios/README.md` → "Linux'ta derleme + kurulum (xtool)"**. Derleme: commit `14fc000`.
 
 ---
 

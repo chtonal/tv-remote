@@ -4,11 +4,11 @@
 > bağımlılık paylaşmaz. Ana proje (`server.js`, `lib/`, `public/`) buraya
 > **gerek duymaz**; bu uygulama TV'ye **doğrudan** bağlanır (sunucusuz).
 >
-> **Not:** Bu Linux makinesinde Swift araç zinciri yok, dolayısıyla kod
-> **derlenmemiştir**. Aşağıdaki "Mac'te derleme" adımları ve doğrulama
-> kontrol listesi ile birlikte gelir.
->
-> **Güncel durum (statik inceleme):** 16 Swift dosyası incelenip derleyici hatası verebilecek yapılar düzeltildi + protokol sadakati `lib/bravia.js` ile çapraz-doğrulandı (commit `e83fab3`). Linux'ta derleyici yok; **kesin doğrulama macOS/CI (`xcodebuild`) gerektirir** — ilk gerçek derleme `.github/workflows/ios-build.yml` (GitHub Actions) ile yapılacak.
+> **Not (güncel — DOĞRULANDI ✅):** Kod **Linux'ta (Pop!_OS) derlendi + iPhone'a kuruldu** —
+> macOS gerekmeden, **xtool** (çapraz-platform Xcode alternatifi) + ücretsiz Apple ID ile.
+> İlk gerçek derleme 5 Swift derleyici hatası düzeltilerek başarılı oldu (commit `14fc000`);
+> Discovery service resolution ilavesiyle (commit `e6ad9d6`) app cihazda çalışıyor.
+> Tam Linux recipe → aşağıdaki **"Linux'ta derleme + kurulum (xtool)"** bölümü.
 
 > ## 📲 iPhone'a nasıl kurarım?
 >
@@ -66,6 +66,43 @@ XcodeGen yerine projeyi elle de kurabilirsin: Xcode'da yeni "iOS App" (SwiftUI)
 projesi oluştur, sonra `BraviaRemote/*.swift` dosyalarını sürükle ve
 `Info.plist`'teki anahtarları ekle.
 
+## Linux'ta derleme + kurulum (xtool — macOS'siz) ✅
+
+Pop!_OS/Ubuntu üzerinde macOS olmadan, ücretsiz Apple ID ile derleyip iPhone'a kurmak mümkün.
+
+### 1. Toolchain
+```bash
+# xtool 2.0 (AppImage) — NOT: release tag'inde 'v' yok; releases/latest=1.27.0 (SwiftPM-only, .xcodeproj derleyemez)
+curl -fL -o ~/.local/bin/xtool https://github.com/xtool-org/xtool/releases/download/2.0.0-beta.6/xtool-x86_64.AppImage
+chmod +x ~/.local/bin/xtool
+# Swift (swiftly) — NOT: Pop!_OS Swiftly listesinde yok → --platform ubuntu24.04; --assume-yes prompt kilidini acar
+swiftly init --platform ubuntu24.04 --assume-yes --quiet-shell-followup
+. "$HOME/.local/share/swiftly/env.sh"
+```
+**libxml2/ICU compat shim:** Pop!_OS 26.04 libxml2 **16** + ICU **78** ship eder; Swift toolchain (Ubuntu 24.04 için derlenmiş) `libxml2.so.2` (2.9.14) + `libicu74` ister. Noble `.deb`'leri `dpkg-deb -x` ile `~/swift-compat-deb`'e aç. Host toolchain komutlarında `LD_LIBRARY_PATH=~/swift-compat-deb/usr/lib/x86_64-linux-gnu` export et.
+
+### 2. Xcode + iOS SDK (~10GB)
+```bash
+xtool auth                          # Apple ID (2FA)
+xtool xcode install ~/Downloads/Xcode_27.3.xip   # Xcode bileşeni + iPhoneOS SDK
+xtool xcode status                  # "installed" + SDKs
+```
+
+### 3. Derleme + kurulum
+```bash
+cd ios
+# .xcodeproj üret — XcodeGen kaynaktan derlenir (Linux'ta brew yok); libxml2 uyusu için explicit -Xlinker gerekir
+LD_LIBRARY_PATH=~/swift-compat-deb/usr/lib/x86_64-linux-gnu xcodegen generate
+# Derle + cihazda çalıştır (register + provision + sign + install + run)
+LD_LIBRARY_PATH=~/swift-compat-deb/usr/lib/x86_64-linux-gnu xtool dev run --configuration release
+```
+
+### Kritik tuzaklar
+- **Cihaz kaydı** `xtool dev run`/`install` sırasında olur (targetDevice set) — `xtool dev build --sign` DEĞİL (targetDevice nil → "no devices on this team" 409 hatası).
+- **iPhone:** USB + **Trust** + **Developer Mode** (Ayarlar→Gizlilik ve Güvenlik→Geliştirici Mod) + **kilitan çıkık**. Restart/Developer Mode sonrası re-trust; kilitli cihazda USB Restricted Mode data'yı bloklar (usbmuxd **RX transfer stall** → cihaz düşer).
+- **Free Apple ID:** profil **7 günde** expire (yeniden `xtool dev run`); eşzamanlı 3 app; ilk açılışta Ayarlar→Genel→VPN ve Cihaz Yönetimi→developer profili **Trust**.
+- **xtool 2.0 alt komutları:** `sdk` kaldırıldı→`xcode`; `dev build`/`dev run`; `ds devices`/`teams`; `install`; `launch`.
+
 ## Info.plist — zorunlu anahtarlar
 
 iOS 14+ **yerel ağ gizliliği** ve **Bonjour** izinsiz çalışmaz:
@@ -94,7 +131,7 @@ iOS 14+ **yerel ağ gizliliği** ve **Bonjour** izinsiz çalışmaz:
 
 ## Mac'te derleme — doğrulama kontrol listesi
 
-Bu kod Linux'ta derlenmedi; statik inceleme bariz derleyici hatalarını şimdiden eledi ama **derleme doğrulaması yapılmadı**. İlk gerçek derlemede sırayla kontrol et:
+Bu kod **Linux'ta (xtool) derlendi** (commit `14fc000`) — ilk gerçek derleme 5 hatayı düzeltilerek başarılı oldu; app cihazda çalışıyor. Aşağıdaki liste doğrulama rehberi niteliğinde (cihazda kısmen test edildi):
 
 1. `xcodegen generate` hatasız bitti mi? (`.xcodeproj` oluştu mu?)
 2. Signing: Team + Bundle Identifier çakışmadı mı?
