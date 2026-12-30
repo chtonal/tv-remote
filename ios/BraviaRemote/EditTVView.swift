@@ -59,6 +59,8 @@ struct EditTVView: View {
         if !cleanName.isEmpty { updated.name = cleanName }
         updated.ip = cleanIP
         if !psk.isEmpty { updated.psk = psk }
+        NSLog("[EditTV] save tvID=%d pskInputLen=%d updatedPskLen=%d ip=%@",
+              tv.id, psk.count, updated.psk.count, updated.ip)
         store.update(updated)
         dismiss()
     }

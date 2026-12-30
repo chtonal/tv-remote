@@ -13,6 +13,7 @@ final class RemoteViewModel: ObservableObject {
 
     init(tv: TV) {
         self.tv = tv
+        NSLog("[RVM.init] ip=%@ pskLen=%d", tv.ip, tv.psk.count)
         self.client = BraviaClient(ip: tv.ip, name: tv.name, psk: tv.psk,
                                    port: tv.port, simplePort: tv.simplePort,
                                    mode: tv.mode.flatMap { Detected.Mode(rawValue: $0) })

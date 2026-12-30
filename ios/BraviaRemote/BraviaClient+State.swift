@@ -22,15 +22,21 @@ extension BraviaClient {
 
         switch mode {
         case .rest:
-            async let p = quietRest("system", "getPowerStatus")
+            // Güç sorgusunun GERÇEK hatasını yakala — quietRest yutuyordu, bu yüzden
+            // bağlantı/zaman aşımı hataları "PSK gerekli" diye gösteriliyordu (yanlış pozitif).
+            var powerError: Error?
+            do {
+                if let arr = try await rest("system", "getPowerStatus") as? [[String: Any]],
+                   let first = arr.first, let status = first["status"] as? String {
+                    st.power = (status == "active")
+                }
+            } catch {
+                powerError = error
+            }
+
             async let v = quietRest("audio", "getVolumeInformation")
             async let c = quietRest("avContent", "getPlayingContentInfo")
             async let i = quietRest("system", "getSystemInformation")
-
-            if let arr = await p as? [[String: Any]], let first = arr.first,
-               let status = first["status"] as? String {
-                st.power = (status == "active")
-            }
             if let arr = await v as? [[String: Any]] {
                 let sp = arr.first(where: { ($0["target"] as? String) == "speaker" }) ?? arr.first
                 if let sp = sp {
@@ -52,9 +58,11 @@ extension BraviaClient {
                 let joined = [model, dev].filter { !$0.isEmpty }.joined(separator: " ")
                 if !joined.isEmpty { st.model = joined }
             }
-            // Çekirdek sorguların tümü başarısızsa gerçek hatayı göster (PSK vb.)
+            // Çekirdek sorguların tümü başarısızsa GERÇEK nedeni göster (PSK varsayımı değil).
             if st.power == nil && st.volume == nil {
-                throw BraviaError("REST API yanıt vermedi — PSK'yi kontrol edin", kind: .auth, needsPsk: true)
+                if let be = powerError as? BraviaError { throw be }
+                let detail = powerError.map { " — \($0.localizedDescription)" } ?? ""
+                throw BraviaError("REST API yanıt vermedi\(detail)", kind: .offline)
             }
 
         case .simple, .none:

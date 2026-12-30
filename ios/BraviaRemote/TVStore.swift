@@ -86,8 +86,12 @@ final class TVStore: ObservableObject {
     }
 
     func update(_ tv: TV) {
-        guard let idx = tvs.firstIndex(where: { $0.id == tv.id }) else { return }
+        guard let idx = tvs.firstIndex(where: { $0.id == tv.id }) else {
+            NSLog("[Store.update] id=%d BULUNAMADI (tvs.count=%d)", tv.id, tvs.count)
+            return
+        }
         tvs[idx] = tv
+        NSLog("[Store.update] id=%d idx=%d pskLen=%d -> kaydedildi", tv.id, idx, tv.psk.count)
         save()
     }
 
