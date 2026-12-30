@@ -23,6 +23,8 @@ final class Discovery: NSObject, ObservableObject {
     private static let serviceTypes = ["_ip-control._tcp", "_androidtvremote2._tcp", "_sony._tcp"]
     private var browsers: [NWBrowser] = []
     private var seen: Set<String> = []
+    /// Cozum sonuclari isleme (seen dedupe + found publish) icin serial queue — thread-safe.
+    private let resolveQueue = DispatchQueue(label: "net.tvremote.discovery.bookkeeping")
 
     // MARK: - Tarama
 
@@ -59,14 +61,44 @@ final class Discovery: NSObject, ObservableObject {
 
     private func handle(_ results: Set<NWBrowser.Result>, type: String) {
         for result in results {
-            guard let hostText = endpointHostText(result.endpoint) else { continue }
-            let ip = isIPv4(hostText) ? hostText : (resolveIPv4(hostText) ?? hostText)
-            guard !seen.contains(ip) else { continue }
-            seen.insert(ip)
-            let item = DiscoveredTV(ip: ip,
-                                    name: serviceName(result.endpoint) ?? ip,
-                                    serviceType: type)
-            DispatchQueue.main.async { [weak self] in self?.found.append(item) }
+            let endpoint = result.endpoint
+            let name = serviceName(endpoint)
+            if let hostText = endpointHostText(endpoint) {
+                // .hostPort: dogrudan cozumlenmis host var.
+                register(hostText: hostText, name: name, type: type)
+            } else {
+                // .service (bonjour): host yok — NWConnection ile SRV+A coz.
+                resolveEndpoint(endpoint, name: name, type: type)
+            }
+        }
+    }
+
+    /// .service endpoint'ini gecici bir NWConnection ile coz. DNS SRV+A cozumlenince
+    /// path.remoteEndpoint .hostPort'a donusur; host'u yakalip baglantiyi iptal ederiz.
+    private func resolveEndpoint(_ endpoint: NWEndpoint, name: String?, type: String) {
+        let conn = NWConnection(to: endpoint, using: .tcp)
+        conn.pathUpdateHandler = { [weak self, weak conn] path in
+            guard let self = self else { return }
+            if case let .hostPort(host, _) = path.remoteEndpoint {
+                self.register(hostText: host.debugDescription, name: name, type: type)
+                conn?.cancel()
+            }
+        }
+        conn.stateUpdateHandler = { [weak conn] state in
+            if case .failed = state { conn?.cancel() }
+        }
+        conn.start(queue: DispatchQueue(label: "net.tvremote.discovery.resolve"))
+    }
+
+    /// Cozulen host metnini IPv4'e indir, dedupe et ve found'a ekle (thread-safe).
+    private func register(hostText: String, name: String?, type: String) {
+        let ip = isIPv4(hostText) ? hostText : (resolveIPv4(hostText) ?? hostText)
+        resolveQueue.async { [weak self] in
+            guard let self = self else { return }
+            guard !self.seen.contains(ip) else { return }
+            self.seen.insert(ip)
+            let item = DiscoveredTV(ip: ip, name: name ?? ip, serviceType: type)
+            DispatchQueue.main.async { self.found.append(item) }
         }
     }
 
