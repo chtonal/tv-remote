@@ -1057,20 +1057,21 @@ adım **imzalama + iPhone'a kurulum** — Apple kimliği + bir araç gerekir:
 
 | Yöntem | Maliyet | Süre sınırı | Doğrulama durumu |
 |---|---|---|---|
-| Ücretsiz Apple ID + imza aracı (xtool / AltStore / SideStore) | ₺0 | 7 gün (yeniden imzala), eşzamanlı 3 app | ✅ 7 gün/3-app sınırı bilinen gerçek. ⚠️ **Linux (Pop!_OS) desteği doğrulanamadı**: xtool.sh JS-rendered (içerik okunamadı); AltStore/Sideloadly genelde Win/macOS araçları |
+| Ücretsiz Apple ID + imza aracı (xtool / AltStore / SideStore) | ₺0 | 7 gün (yeniden imzala), eşzamanlı 3 app | ✅ 7 gün/3-app sınırı bilinen gerçek. ✅ **xtool Linux'ta ÇALIŞIR (DOĞRULANDI)**: `github.com/xtool-org/xtool` (20.2k★, docs xtool.sh) = Linux/WSL/macOS çapraz-platform Xcode alternatifi; "Sign and install iOS apps" + `xtool install` (ipa→cihaz) + `auth` (Apple ID) + `sdk` (Darwin SDK); xtool 2.0 (beta) Xcode projelerini derler. (AltStore/Sideloadly Win/macOS; SideStore ilk kurulum OS'ü belirsiz) |
 | SideStore (imzayı otomatik yeniler) | ₺0 | 7 gün (kendi kendine yeniler) | ✅ sidestore.io: "no computer after the initial install" — **ilk kurulum bilgisayar ister**; Pop!_OS'ten ilk kurulum ⚠️ doğrulanmadı |
 | UDID sertifika servisi (Signulous, KravaSign, ...) | ~$7-20/yıl | 1 yıl | ✅ var; `.p12`+`.mobileprovision` → CI `.ipa`'sını imzala. Cihaz UDID'ini 3. tarafa verirsin (gizlilik) |
 | TrollStore (CoreTrust açığı) | ₺0 | süresiz | ❌ **yalnızca iOS 14.0-17.0** → **iOS 27.2.1'te çalışmaz** (bu senaryo için elendi) |
 | Ücretli Apple Developer ($99/yıl) | $99/yıl | TestFlight 90 gün / Ad-Hoc 1 yıl | ✅ en temiz; TestFlight + App Store erişimi |
 
 > **iOS 27.2.1 + Pop!_OS (Linux) + ücretsiz senaryosu:** TrollStore elendi (17.0 üstü).
-> Ücretsiz 7-gün yolu bir imza-kurulum aracı ister; bu araçların **Linux'ta çalıştığı resmî
-> kaynaklardan doğrulanamadı** (xtool.sh/sidestore.io JS/belirsiz). Pratik yollar: **(a)**
-> xtool/SideStore'u Pop!_OS'te bizzat dene, **(b)** ilk imza+kurulum için bir Windows/macOS
-> makinesi kullan (sonrasında SideStore telefonda otomatik yeniler), veya **(c)** UDID servisi
-> (~$7-20/yıl, 1 yıl, OS-bağımsız). CI imzasız `.ipa`'yı public repoda ücretsiz üretir —
-> imzalama+kurulum senin adımı. ⚠️ işaretli Linux iddiaları kullanıcı araştırmasından
-> (resmî kaynakla teyit edilmedi); **CI `.ipa` üretimi + TrollStore sürüm sınırı doğrudur.**
+> **xtool Linux'ta ÇALIŞIR — DOĞRULANDI** (`github.com/xtool-org/xtool`, 20.2k★): Linux/WSL/macOS
+> çapraz-platform Xcode alternatifi; "Sign and install iOS apps" + `xtool install` (ipa→cihaz) +
+> `auth` (Apple ID) + `sdk` (Darwin SDK); xtool 2.0 (beta) Xcode projelerini derler. Yani **Pop!_OS'te
+> xtool ile imzala + USB'den kur** mümkün. Pratik yol: **(a) xtool'u Pop!_OS'te kur** —
+> `xtool setup`→`sdk`→`auth`→build→`xtool install`→`launch` (ayrıntılar: xtool.sh first-app tutorial);
+> **(b)** SideStore ilk kurulum OS'ü belirsiz (alternatif: bir Win/macOS ile ilk kurulum, sonrası
+> SideStore otomatik yeniler); **(c)** UDID servisi (~$7-20/yıl, 1 yıl, OS-bağımsız). CI imzasız
+> `.ipa`'yı public repoda ücretsiz üretir; xtool ile lokal derleyip imzalamak da seçenek.
 
 ---
 
