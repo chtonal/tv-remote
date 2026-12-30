@@ -392,8 +392,11 @@ var · 9 env değişkeninin tamamı belgelendi · versiyonlar tutarlı
 
 - Faz 2.4 yerel TLS (mkcert), Faz 2.5 otomatik TV yeniden bulma,
   Faz 4 (widget/Siri/haptics).
-- **Swift kodu hâlâ derlenmedi** — bu makinede araç zinciri yok; ilk derleme
-  `ios/README.md` kontrol listesi + `ios/INSTALL.md` ile birlikte yapılacak.
+- **Swift kodu hâlâ derlenmedi** — Linux'ta Swift araç zinciri yok. 16 dosya statik
+  incelenip derleyici hatası verebilecek yapılar düzeltildi (commit `e83fab3`), protokol
+  sadakati `lib/bravia.js` ile çapraz-doğrulandı; **kesin doğrulama macOS/CI (`xcodebuild`)
+  gerektirir** — ilk gerçek derleme `ios-build.yml` (GitHub Actions) ile yapılacak.
+  Sideload/dağıtım + 7-gün sınırı + TrollStore/SideStore/UDID karşılaştırması → **Faz 3.5**.
 
 > **Kapatılanlar bu oturumda:** P1-5 (mDNS — üç ayrı hata, canlı doğrulandı),
 > P2-15 (dosya izinleri 600/700), P2-16 (CORS opt-in).
@@ -1045,6 +1048,29 @@ Faz 1+2'nin **yetersiz** kaldığı durumlar:
 - **Haptics** (titreşimli tuş geri bildirimi) istiyorsan — iOS Safari'de `navigator.vibrate` **yok** (Android'e özel).
 
 > **Ara yol:** Capacitor ile mevcut PWA'yı WKWebView'e sar → ~1 günde `.ipa`. Ama sunucu yine gerekir; widget/Siri/haptics ekleyemezsin. "Gerçek uygulama" hedefliyorsan doğrudan SwiftUI daha doğru.
+
+#### 3.5 · Cihaza kurma (sideload) — Mac'siz derleme + imzalama
+
+`.ipa` üretmek için yerel Mac gerekmez: **GitHub Actions macOS runner** (`ios-build.yml`
+→ `build-unsigned` job; **public repoda Actions ücretsiz**) imzasız `.ipa` derler. Asıl
+adım **imzalama + iPhone'a kurulum** — Apple kimliği + bir araç gerekir:
+
+| Yöntem | Maliyet | Süre sınırı | Doğrulama durumu |
+|---|---|---|---|
+| Ücretsiz Apple ID + imza aracı (xtool / AltStore / SideStore) | ₺0 | 7 gün (yeniden imzala), eşzamanlı 3 app | ✅ 7 gün/3-app sınırı bilinen gerçek. ⚠️ **Linux (Pop!_OS) desteği doğrulanamadı**: xtool.sh JS-rendered (içerik okunamadı); AltStore/Sideloadly genelde Win/macOS araçları |
+| SideStore (imzayı otomatik yeniler) | ₺0 | 7 gün (kendi kendine yeniler) | ✅ sidestore.io: "no computer after the initial install" — **ilk kurulum bilgisayar ister**; Pop!_OS'ten ilk kurulum ⚠️ doğrulanmadı |
+| UDID sertifika servisi (Signulous, KravaSign, ...) | ~$7-20/yıl | 1 yıl | ✅ var; `.p12`+`.mobileprovision` → CI `.ipa`'sını imzala. Cihaz UDID'ini 3. tarafa verirsin (gizlilik) |
+| TrollStore (CoreTrust açığı) | ₺0 | süresiz | ❌ **yalnızca iOS 14.0-17.0** → **iOS 27.2.1'te çalışmaz** (bu senaryo için elendi) |
+| Ücretli Apple Developer ($99/yıl) | $99/yıl | TestFlight 90 gün / Ad-Hoc 1 yıl | ✅ en temiz; TestFlight + App Store erişimi |
+
+> **iOS 27.2.1 + Pop!_OS (Linux) + ücretsiz senaryosu:** TrollStore elendi (17.0 üstü).
+> Ücretsiz 7-gün yolu bir imza-kurulum aracı ister; bu araçların **Linux'ta çalıştığı resmî
+> kaynaklardan doğrulanamadı** (xtool.sh/sidestore.io JS/belirsiz). Pratik yollar: **(a)**
+> xtool/SideStore'u Pop!_OS'te bizzat dene, **(b)** ilk imza+kurulum için bir Windows/macOS
+> makinesi kullan (sonrasında SideStore telefonda otomatik yeniler), veya **(c)** UDID servisi
+> (~$7-20/yıl, 1 yıl, OS-bağımsız). CI imzasız `.ipa`'yı public repoda ücretsiz üretir —
+> imzalama+kurulum senin adımı. ⚠️ işaretli Linux iddiaları kullanıcı araştırmasından
+> (resmî kaynakla teyit edilmedi); **CI `.ipa` üretimi + TrollStore sürüm sınırı doğrudur.**
 
 ---
 

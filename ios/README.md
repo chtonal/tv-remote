@@ -7,6 +7,8 @@
 > **Not:** Bu Linux makinesinde Swift araç zinciri yok, dolayısıyla kod
 > **derlenmemiştir**. Aşağıdaki "Mac'te derleme" adımları ve doğrulama
 > kontrol listesi ile birlikte gelir.
+>
+> **Güncel durum (statik inceleme):** 16 Swift dosyası incelenip derleyici hatası verebilecek yapılar düzeltildi + protokol sadakati `lib/bravia.js` ile çapraz-doğrulandı (commit `e83fab3`). Linux'ta derleyici yok; **kesin doğrulama macOS/CI (`xcodebuild`) gerektirir** — ilk gerçek derleme `.github/workflows/ios-build.yml` (GitHub Actions) ile yapılacak.
 
 > ## 📲 iPhone'a nasıl kurarım?
 >
@@ -92,7 +94,7 @@ iOS 14+ **yerel ağ gizliliği** ve **Bonjour** izinsiz çalışmaz:
 
 ## Mac'te derleme — doğrulama kontrol listesi
 
-Bu kod burada derlenmedi. İlk derlemede sırayla kontrol et:
+Bu kod Linux'ta derlenmedi; statik inceleme bariz derleyici hatalarını şimdiden eledi ama **derleme doğrulaması yapılmadı**. İlk gerçek derlemede sırayla kontrol et:
 
 1. `xcodegen generate` hatasız bitti mi? (`.xcodeproj` oluştu mu?)
 2. Signing: Team + Bundle Identifier çakışmadı mı?
