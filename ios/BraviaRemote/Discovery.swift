@@ -1,12 +1,13 @@
 import Foundation
 import Network
 import UIKit
+import os
 
 /// mDNS/Bonjour keşfi — lib/discovery.js'in Swift karşılığı.
 ///
 /// iOS 14+ yerel ağ izni ve Info.plist'teki `NSBonjourServices` ZORUNLU;
 /// eksikse NWBrowser SESSİZCE boş sonuç döndürür (en yaygın kurulum hatası).
-final class Discovery: NSObject, ObservableObject {
+final class Discovery: NSObject, ObservableObject, NetServiceDelegate {
 
     struct DiscoveredTV: Identifiable, Hashable {
         let ip: String          // çözümlenmiş IPv4 (çözülemediyse .local adı kalır)
@@ -25,6 +26,14 @@ final class Discovery: NSObject, ObservableObject {
     private var seen: Set<String> = []
     /// Cozum sonuclari isleme (seen dedupe + found publish) icin serial queue — thread-safe.
     private let resolveQueue = DispatchQueue(label: "net.tvremote.discovery.bookkeeping")
+
+    /// Cozumu süren NetService'leri TUT (strong reference — NetService resolve sirasinda
+    /// alive kalmali). DNS-SD cozumu (SRV+A) TCP baglantisi KURMAZ; hostName+addresses verir.
+    private var resolvingServices: [NetService] = []
+    /// Ayni service ornegini tekrar tekrar cozmemek icin (browseResultsChangedHandler cok kez fire eder).
+    private var resolvingNames: Set<String> = []
+
+    private let log = Logger(subsystem: "net.tvremote.braviaremote", category: "Discovery")
 
     // MARK: - Tarama
 
@@ -67,27 +76,81 @@ final class Discovery: NSObject, ObservableObject {
                 // .hostPort: dogrudan cozumlenmis host var.
                 register(hostText: hostText, name: name, type: type)
             } else {
-                // .service (bonjour): host yok — NWConnection ile SRV+A coz.
+                // .service (bonjour): host yok — NetService (DNS-SD) ile SRV+A coz.
                 resolveEndpoint(endpoint, name: name, type: type)
             }
         }
     }
 
-    /// .service endpoint'ini gecici bir NWConnection ile coz. DNS SRV+A cozumlenince
-    /// path.remoteEndpoint .hostPort'a donusur; host'u yakalip baglantiyi iptal ederiz.
+    /// .service endpoint'ini NetService (DNS-SD) ile coz. SRV+A cozumlenir, TCP baglantisi
+    /// KURULMAZ; hostName + addresses (IP'ler) + port doner. NWConnection'un aksine
+    /// remoteEndpoint .hostPort'a dönmüyor (dogrulandi) — bu yuzden NetService sart.
     private func resolveEndpoint(_ endpoint: NWEndpoint, name: String?, type: String) {
-        let conn = NWConnection(to: endpoint, using: .tcp)
-        conn.pathUpdateHandler = { [weak self, weak conn] path in
+        guard let instanceName = name, !instanceName.isEmpty else {
+            log.error("service endpoint name yok — cozumlenemiyor")
+            return
+        }
+        // NetService delegate callback'leri run loop ister; main thread'de kur+coz.
+        DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            if case let .hostPort(host, _) = path.remoteEndpoint {
-                self.register(hostText: host.debugDescription, name: name, type: type)
-                conn?.cancel()
+            guard !self.resolvingNames.contains(instanceName) else { return }
+            self.resolvingNames.insert(instanceName)
+            let svc = NetService(domain: "local", type: type, name: instanceName)
+            svc.delegate = self
+            self.resolvingServices.append(svc)
+            svc.resolve(withTimeout: 10.0)
+        }
+    }
+
+    // MARK: - NetServiceDelegate
+
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        let instanceName = sender.name
+        let addrCount = sender.addresses?.count ?? 0
+        self.log.debug("NetService resolved: \(instanceName, privacy: .public) host=\(sender.hostName ?? "?", privacy: .public) port=\(sender.port) addrCount=\(addrCount, privacy: .public)")
+        // Öncelik: addresses (DNS-SD'nin çözdüğü IP'ler). Yoksa hostName'i getaddrinfo ile çöz.
+        var ipText = addressesToIPv4(sender.addresses)
+        if ipText == nil, let host = sender.hostName {
+            ipText = resolveIPv4(host) ?? host
+        }
+        cleanupService(sender)
+        if let ip = ipText {
+            register(hostText: ip, name: instanceName, type: sender.type)
+        }
+    }
+
+    func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
+        self.log.error("NetService did NOT resolve: \(sender.name, privacy: .public) err=\(String(describing: errorDict), privacy: .public)")
+        cleanupService(sender)
+    }
+
+    /// Cozumu biten NetService'i listelerden cikar (main thread — run loop'un kendisi).
+    private func cleanupService(_ sender: NetService) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.resolvingNames.remove(sender.name)
+            if let idx = self.resolvingServices.firstIndex(where: { $0 === sender }) {
+                self.resolvingServices.remove(at: idx)
             }
         }
-        conn.stateUpdateHandler = { [weak conn] state in
-            if case .failed = state { conn?.cancel() }
+    }
+
+    /// NetService.addresses ([Data] = sockaddr blob) → IPv4 metin. AF_INET olan ilk adres.
+    /// sockaddr_in layout: sa_family (2) + sin_port (2) + sin_addr (4) → sin_addr 4. offset'te.
+    private func addressesToIPv4(_ addresses: [Data]?) -> String? {
+        guard let addresses = addresses else { return nil }
+        for data in addresses where data.count >= MemoryLayout<sockaddr_in>.size {
+            var family = sa_family_t()
+            data.withUnsafeBytes { raw in family = raw.load(fromByteOffset: 0, as: sa_family_t.self) }
+            guard Int(family) == Int(AF_INET) else { continue }
+            var inAddr = in_addr()
+            data.withUnsafeBytes { raw in inAddr = raw.load(fromByteOffset: 4, as: in_addr.self) }
+            var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+            if inet_ntop(AF_INET, &inAddr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                return buf.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+            }
         }
-        conn.start(queue: DispatchQueue(label: "net.tvremote.discovery.resolve"))
+        return nil
     }
 
     /// Cozulen host metnini IPv4'e indir, dedupe et ve found'a ekle (thread-safe).
@@ -98,6 +161,7 @@ final class Discovery: NSObject, ObservableObject {
             guard !self.seen.contains(ip) else { return }
             self.seen.insert(ip)
             let item = DiscoveredTV(ip: ip, name: name ?? ip, serviceType: type)
+            self.log.debug("REGISTER TV: \(ip, privacy: .public) name=\(name ?? "?", privacy: .public) [\(type, privacy: .public)]")
             DispatchQueue.main.async { self.found.append(item) }
         }
     }
@@ -107,9 +171,9 @@ final class Discovery: NSObject, ObservableObject {
         switch endpoint {
         case let .hostPort(host, _):
             return host.debugDescription
-        case let .service(_, _, _, _):
+        case .service(_, _, _, _):
             // .service endpoint'inde host yok (name/type/domain/interface). TV IP'sini
-            // bulmak icin service cozumleme (NWResolver/baglanma) gerekir — bkz. ROADMAP not.
+            // bulmak icin service cozumleme (NetService/DNS-SD) gerekir — bkz. resolveEndpoint.
             return nil
         default:
             return nil

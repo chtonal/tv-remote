@@ -76,7 +76,7 @@ final class TVStore: ObservableObject {
             save()
             return tvs[idx]
         }
-        var tv = TV(id: nextId, name: name.isEmpty ? ip : name, ip: ip, psk: psk,
+        let tv = TV(id: nextId, name: name.isEmpty ? ip : name, ip: ip, psk: psk,
                     port: port, simplePort: simplePort, mode: mode,
                     addedAt: ISO8601DateFormatter().string(from: Date()))
         nextId += 1

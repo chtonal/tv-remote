@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Sony Bravia istemcisi — lib/bravia.js'in Swift portu.
 ///
@@ -7,6 +8,8 @@ import Foundation
 ///  2. IRCC-IP           SOAP over HTTP        POST /sony/ircc
 ///  3. Simple IP control raw TCP                port 20060, 24 bayt
 final class BraviaClient {
+
+    private static let log = Logger(subsystem: "net.tvremote.braviaremote", category: "Bravia")
 
     let ip: String
     let name: String
@@ -131,19 +134,40 @@ final class BraviaClient {
     // MARK: - Algılama
 
     /// Bu TV hangi arayüzü destekliyor? REST önceliklidir (lib/bravia.js:358-395).
+    /// timeoutMs 5000: TV'nin HTTP yanıtı 1.8s'yi aşabiliyor (KD-55X8505C REST "ready"
+    /// olana kadar ulaşıp sonra iptal oluyordu — çok kısa timeout).
     static func detect(ip: String, psk: String = "", port: Int = 80,
                        simplePort: Int = 20060,
-                       timeoutMs: Int = 1800) async throws -> Detected {
+                       timeoutMs: Int = 5000) async throws -> Detected {
         let t = Double(timeoutMs) / 1000
         let client = BraviaClient(ip: ip, psk: psk, port: port, simplePort: simplePort)
 
-        async let restProbe = probeRest(client, timeout: t)
-        async let simpleProbe = probeSimple(client, timeout: t)
-
-        let r = try? await restProbe
-        let s = try? await simpleProbe
-        if let r = r { return r }
-        if let s = s { return s }
+        // Probe'lar asılı kalırsa (URLSession timeout tetiklenmese bile) detect bloklanmasin:
+        // hard-timeout task'i ile yarista — ilk biten kazanir, digerleri (asılı olanlar) iptal.
+        let hardLimit = UInt64((t + 1.5) * 1_000_000_000)
+        let (r, s): (Detected?, Detected?) = await withTaskGroup(of: (Detected?, Detected?).self) { group in
+            group.addTask {
+                async let rp = probeRest(client, timeout: t)
+                async let sp = probeSimple(client, timeout: t)
+                return (try? await rp, try? await sp)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: hardLimit)
+                return (nil, nil)  // hard timeout — probe'lar hâlâ asılıysa buradan doner
+            }
+            let first = await group.next() ?? (nil, nil)
+            group.cancelAll()
+            return first
+        }
+        if let r = r {
+            log.debug("detect OK (rest) ip=\(client.ip, privacy: .public) needsPsk=\(r.needsPsk, privacy: .public)")
+            return r
+        }
+        if let s = s {
+            log.debug("detect OK (simple) ip=\(client.ip, privacy: .public)")
+            return s
+        }
+        log.error("detect FAILED (rest+simple both nil / timeout) ip=\(ip, privacy: .public)")
         throw BraviaError("TV bulunamadı veya IP kontrol kapalı", kind: .offline)
     }
 

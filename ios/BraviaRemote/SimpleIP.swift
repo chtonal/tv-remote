@@ -96,7 +96,29 @@ final class SimpleIPTransport {
 /// Durum, closure'lar arasında paylaşılan mutable değişkenler yerine bu sınıfta
 /// tutulur (Swift concurrency'de kaçırılan değişken yakalama hatasız olur) ve
 /// NSLock ile korunur. Zaman aşımı + "ikinci mesaj penceresi" birlikte yönetilir.
+///
+/// ÖNEMLİ: `request`'de `TCPSession(...).start()` local temporary olarak oluşturulur;
+/// tüm closure'lar `[weak self]` yakaladığı için instance hemen dealloc olurdu →
+/// timeout work + state handler `self=nil` → `continuation` hiç resume olmazdı →
+/// `request`/`probeSimple` asılı kalırdı. Bu yüzden aktif oturumlar statik registry'de
+/// strong reference ile tutulur, `finish`'ta bırakılır.
 private final class TCPSession {
+    /// Aktif oturumlar — continuation resume olana kadar instance'ı alive tutar.
+    private static var activeSessions: [TCPSession] = []
+    private static let sessionsLock = NSLock()
+
+    private func retainSelf() {
+        TCPSession.sessionsLock.lock()
+        TCPSession.activeSessions.append(self)
+        TCPSession.sessionsLock.unlock()
+    }
+
+    private func releaseSelf() {
+        TCPSession.sessionsLock.lock()
+        TCPSession.activeSessions.removeAll { $0 === self }
+        TCPSession.sessionsLock.unlock()
+    }
+
     private let host: String
     private let port: UInt16
     private let type: Character
@@ -129,6 +151,7 @@ private final class TCPSession {
     }
 
     func start() {
+        retainSelf()  // instance'ı alive tut — continuation resume olana kadar
         conn.stateUpdateHandler = { [weak self] state in
             guard let self = self else { return }
             switch state {
@@ -170,7 +193,7 @@ private final class TCPSession {
     private func beginReceive() {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, err in
             guard let self = self else { return }
-            if let err = err {
+            if err != nil {
                 // Akış kapandı: elimizdeki mesajlarla çöz (yanıt zaten gelmiş olabilir)
                 self.finishCurrent()
                 return
@@ -204,6 +227,7 @@ private final class TCPSession {
         timeoutWork?.cancel()
         lock.unlock()
         conn.cancel()
+        releaseSelf()
         continuation.resume(returning: value)
     }
 
@@ -214,6 +238,7 @@ private final class TCPSession {
         timeoutWork?.cancel()
         lock.unlock()
         conn.cancel()
+        releaseSelf()
         continuation.resume(throwing: error)
     }
 }
