@@ -91,22 +91,25 @@ final class Discovery: NSObject, ObservableObject {
     private func isIPv4(_ s: String) -> Bool {
         let parts = s.split(separator: ".")
         guard parts.count == 4 else { return false }
-        return parts.allSatisfy { p in Int(p).map { $0 >= 0 && $0 <= 255 } ?? false }
+        return parts.allSatisfy { p in Int(String(p)).map { $0 >= 0 && $0 <= 255 } ?? false }
     }
 
     /// Senkron DNS (getaddrinfo). hints'i NULL geçip AF_INET sonuçlarını filtreliyoruz.
     private func resolveIPv4(_ name: String) -> String? {
         var res: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(name, nil, nil, &res) == 0 else { return nil }
-        defer { freeaddrinfo(res) }
-        var cur = res
+        // getaddrinfo C API'si `const char *` ister; Swift String'i withCString ile verir.
+        let code = name.withCString { ptr -> Int32 in getaddrinfo(ptr, nil, nil, &res) }
+        guard code == 0, let first = res else { return nil }
+        defer { freeaddrinfo(first) }
+        var cur: UnsafeMutablePointer<addrinfo>? = first
         while let c = cur {
-            if let addr = c.pointee.ai_addr, addr.pointee.sa_family == UInt8(AF_INET) {
-                let sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0 }
+            // sa_family (UInt16) ile AF_INET (Int32) farklı tip → Int'e çevirip karşılaştır.
+            if let addr = c.pointee.ai_addr, Int(addr.pointee.sa_family) == Int(AF_INET) {
+                let sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                var inAddr = sin.sin_addr
                 var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-                if inet_ntop(AF_INET, &(sin.sin_addr), &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
-                    cur = c.pointee.ai_next
-                    return String(cString: buf)
+                if inet_ntop(AF_INET, &inAddr, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                    return buf.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
                 }
             }
             cur = c.pointee.ai_next

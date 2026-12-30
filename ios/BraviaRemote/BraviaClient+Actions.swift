@@ -88,7 +88,6 @@ extension BraviaClient {
     }
 
     /// Simple IP control IRCC tuşu — 15 sıfır + kod baytı.
-    /// Simple IP control IRCC tuşu — 15 sıfır + kod baytı.
     /// (BraviaClient+Dispatch.swift de kullanıyor → internal olmalı)
     func simpleIRCC(_ name: String) async throws {
         guard let v = SimpleIR.value(for: name) else {

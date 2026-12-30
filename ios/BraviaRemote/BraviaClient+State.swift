@@ -3,6 +3,15 @@ import Foundation
 /// Durum sorgusu — lib/bravia.js:398-456 (getState) portu.
 extension BraviaClient {
 
+    /// `rest` çağrısını hata yutarak sarmalar (başarısızsa nil döner).
+    /// Neden: `async let p = try? rest(...)` — `rest` zaten `Any?` döndürür;
+    /// `try?` çift optional (`Any??`) üretir ve aşağıdaki `as? [[String: Any]]`
+    /// cast'ini sürekli nil yapar → getState hep "yanıt vermedi" atıyordu.
+    /// Bu sarmalayıcı tek seviye `Any?` garantiler.
+    private func quietRest(_ service: String, _ method: String) async -> Any? {
+        do { return try await rest(service, method) } catch { return nil }
+    }
+
     /// Salt-okunur durum. `mode` daha önce belirlenmemişse otomatik algılar.
     func getState() async throws -> TVState {
         if mode == nil {
@@ -13,10 +22,10 @@ extension BraviaClient {
 
         switch mode {
         case .rest:
-            async let p = try? rest("system", "getPowerStatus")
-            async let v = try? rest("audio", "getVolumeInformation")
-            async let c = try? rest("avContent", "getPlayingContentInfo")
-            async let i = try? rest("system", "getSystemInformation")
+            async let p = quietRest("system", "getPowerStatus")
+            async let v = quietRest("audio", "getVolumeInformation")
+            async let c = quietRest("avContent", "getPlayingContentInfo")
+            async let i = quietRest("system", "getSystemInformation")
 
             if let arr = await p as? [[String: Any]], let first = arr.first,
                let status = first["status"] as? String {
@@ -53,8 +62,8 @@ extension BraviaClient {
             if let v = try? await simple.query("VOLU"), let n = v.paramsAsInt { st.volume = n }
             if let m = try? await simple.query("AMUT") { st.mute = m.lastParam == "1" }
             if let inp = try? await simple.query("INPT") {
-                let typeCode = Int(inp.params.dropFirst(7).prefix(1)) ?? 0
-                let portNum = Int(inp.params.suffix(4)) ?? 0
+                let typeCode = Int(String(inp.params.dropFirst(7).prefix(1))) ?? 0
+                let portNum = Int(String(inp.params.suffix(4))) ?? 0
                 let names: [Int: String] = [1: "hdmi", 3: "composite", 4: "component", 5: "widi"]
                 let baseName = names[typeCode] ?? "input"
                 st.inputName = portNum > 0 ? "\(baseName) \(portNum)" : baseName

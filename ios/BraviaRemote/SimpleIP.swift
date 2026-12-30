@@ -18,11 +18,11 @@ enum SimpleIP {
         var buf = [UInt8](repeating: 0, count: messageLength)
         buf[0] = 0x2A
         buf[1] = 0x53
-        buf[2] = UInt8(UnicodeScalar(type).value)
+        buf[2] = type.asciiValue ?? 0x3F  // ASCII bayt (tip her zaman C/E/A/N)
         let cc = Array(fourCC.utf8.prefix(4))
-        for i in 0..<4 { buf[3 + i] = i < cc.count ? cc[i] : UInt8(ascii: "#") }
+        for i in 0..<4 { buf[3 + i] = i < cc.count ? cc[i] : 0x23 }  // 0x23 = '#'
         let p = Array(params.utf8.prefix(16))
-        for i in 0..<16 { buf[7 + i] = i < p.count ? p[i] : UInt8(ascii: "#") }
+        for i in 0..<16 { buf[7 + i] = i < p.count ? p[i] : 0x23 }   // 0x23 = '#'
         buf[23] = 0x0A
         return Data(buf)
     }
@@ -34,7 +34,7 @@ enum SimpleIP {
         var i = 0
         while i + messageLength <= bytes.count {
             if bytes[i] == 0x2A && bytes[i + 1] == 0x53 && bytes[i + 23] == 0x0A {
-                let type = Character(UnicodeScalar(bytes[i + 2]))
+                let type = Character(UnicodeScalar(UInt32(bytes[i + 2])))
                 let fourCC = String(decoding: bytes[(i + 3)..<(i + 7)], as: UTF8.self)
                 let params = String(decoding: bytes[(i + 7)..<(i + 23)], as: UTF8.self)
                 out.append(SimpleMessage(type: type, fourCC: fourCC, params: params))

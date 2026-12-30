@@ -109,6 +109,6 @@ final class TVStore: ObservableObject {
     private func isValidIPv4(_ s: String) -> Bool {
         let parts = s.split(separator: ".")
         guard parts.count == 4 else { return false }
-        return parts.allSatisfy { p in Int(p).map { $0 >= 0 && $0 <= 255 } ?? false }
+        return parts.allSatisfy { p in Int(String(p)).map { $0 >= 0 && $0 <= 255 } ?? false }
     }
 }
