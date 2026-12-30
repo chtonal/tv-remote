@@ -1,0 +1,126 @@
+import Foundation
+import Network
+import UIKit
+
+/// mDNS/Bonjour keşfi — lib/discovery.js'in Swift karşılığı.
+///
+/// iOS 14+ yerel ağ izni ve Info.plist'teki `NSBonjourServices` ZORUNLU;
+/// eksikse NWBrowser SESSİZCE boş sonuç döndürür (en yaygın kurulum hatası).
+final class Discovery: NSObject, ObservableObject {
+
+    struct DiscoveredTV: Identifiable, Hashable {
+        let ip: String          // çözümlenmiş IPv4 (çözülemediyse .local adı kalır)
+        let name: String
+        let serviceType: String
+        var id: String { ip }
+    }
+
+    @Published var found: [DiscoveredTV] = []
+    @Published var isBrowsing = false
+    /// Yerel ağ izni reddedildiğinde NWBrowser .failed duruma düşer.
+    @Published var permissionDenied = false
+
+    private static let serviceTypes = ["_ip-control._tcp", "_androidtvremote2._tcp", "_sony._tcp"]
+    private var browsers: [NWBrowser] = []
+    private var seen: Set<String> = []
+
+    // MARK: - Tarama
+
+    func start() {
+        guard !isBrowsing else { return }
+        isBrowsing = true
+        permissionDenied = false
+        seen.removeAll()
+        found.removeAll()
+
+        browsers = Self.serviceTypes.map { type in
+            let desc = NWBrowser.Descriptor.bonjour(type: type, domain: "local")
+            let b = NWBrowser(for: desc, using: .tcp)
+            b.stateUpdateHandler = { [weak self] state in
+                if case .failed = state {
+                    DispatchQueue.main.async { self?.permissionDenied = true }
+                }
+            }
+            b.browseResultsChangedHandler = { [weak self] results, _ in
+                self?.handle(results, type: type)
+            }
+            b.start(queue: DispatchQueue(label: "net.tvremote.discovery"))
+            return b
+        }
+    }
+
+    func stop() {
+        for b in browsers { b.cancel() }
+        browsers.removeAll()
+        isBrowsing = false
+    }
+
+    // MARK: - Sonuç işleme
+
+    private func handle(_ results: Set<NWBrowser.Result>, type: String) {
+        for result in results {
+            guard let hostText = endpointHostText(result.endpoint) else { continue }
+            let ip = isIPv4(hostText) ? hostText : (resolveIPv4(hostText) ?? hostText)
+            guard !seen.contains(ip) else { continue }
+            seen.insert(ip)
+            let item = DiscoveredTV(ip: ip,
+                                    name: serviceName(result.endpoint) ?? ip,
+                                    serviceType: type)
+            DispatchQueue.main.async { [weak self] in self?.found.append(item) }
+        }
+    }
+
+    /// Endpoint'ten anahtar metin (IPv4 ya da .local adı) çıkar.
+    private func endpointHostText(_ endpoint: NWEndpoint) -> String? {
+        switch endpoint {
+        case let .hostPort(host, _):
+            return String(host)
+        case let .service(_, _, _, _, host):
+            if let host = host { return String(host) }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private func serviceName(_ endpoint: NWEndpoint) -> String? {
+        if case let .service(name, _, _, _, _) = endpoint, !name.isEmpty { return name }
+        return nil
+    }
+
+    private func isIPv4(_ s: String) -> Bool {
+        let parts = s.split(separator: ".")
+        guard parts.count == 4 else { return false }
+        return parts.allSatisfy { p in Int(p).map { $0 >= 0 && $0 <= 255 } ?? false }
+    }
+
+    /// Senkron DNS (getaddrinfo). hints'i NULL geçip AF_INET sonuçlarını filtreliyoruz.
+    private func resolveIPv4(_ name: String) -> String? {
+        var res: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(name, nil, nil, &res) == 0 else { return nil }
+        defer { freeaddrinfo(res) }
+        var cur = res
+        while let c = cur {
+            if let addr = c.pointee.ai_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+                let sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0 }
+                var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                if inet_ntop(AF_INET, &(sin.sin_addr), &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                    cur = c.pointee.ai_next
+                    return String(cString: buf)
+                }
+            }
+            cur = c.pointee.ai_next
+        }
+        return nil
+    }
+}
+
+/// Ayarlar → Gizlilik ve Güvenlik → Yerel Ağ ekranını açar (izin reddedildiyse).
+enum LocalNetworkSettings {
+    static var url: URL { URL(string: "App-Prefs:PRIVATE=LOCAL_NETWORK")! }
+
+    static func open() {
+        guard UIApplication.shared.canOpenURL(url) else { return }
+        UIApplication.shared.open(url)
+    }
+}

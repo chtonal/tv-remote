@@ -1,0 +1,29 @@
+[Unit]
+Description=TvRemote - Sony Bravia web kumandasi (yerel ag)
+Documentation=file:///opt/tvremote/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# KULLANICIYI ve YOLU kendine göre düzenle
+User=cihat
+Group=cihat
+WorkingDirectory=/opt/tvremote
+Environment=PORT=7669
+Environment=HOST=0.0.0.0
+# Arayüzü PIN ile korumak istersen aç (iPhone'a açarken önerilir):
+#Environment=TV_REMOTE_PIN=1234
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+# graceful shutdown server.js içinde SIGTERM ile yapılır (sse + TV soketleri)
+KillSignal=SIGTERM
+TimeoutStopSec=8
+# Güvenlik
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tvremote/data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,49 @@
+# Satır sonu kontrolü — depodaki mevcut durum AYNEN korunur.
+#
+# Neden gerekli: bu repoda 5 dosya CRLF, diğer metin dosyaları LF.
+# .gitattributes olmazsa git `core.autocrlf` ayarına göre davranır ve
+# ya gereksiz "tüm dosya değişti" diff'i üretir ya da checkout'ta
+# satır sonlarını değiştirip editorial eşleşmeleri bozar.
+#
+# Sonuç: repo içinde her şey LF olarak saklanır (temiz diff),
+# çalışma ağacı aşağıdaki liste sayesinde kendi eol'üyle geri gelir.
+
+* text=auto
+
+# --- CRLF olarak kalan dosyalar (mevcut durum AYNEN korunur) ---
+# Bu liste `file` + `git warning` çıktısından birleştirildi; eksik bırakılan
+# her dosyada git "CRLF will be replaced by LF" uyarısı üretir.
+# ONEMLI: bashli `/` koru. gitattributes'ta slash icermeyen desen HER DERINLIKTE
+# eslesir; `/README.md` yazmazsan `deploy/README.md` ve `ios/README.md` de
+# (bunlar LF) yakalanip "LF will be replaced by CRLF" uyarisi uretirdi.
+/.gitignore            text eol=crlf
+/README.md             text eol=crlf
+/server.js             text eol=crlf
+/start.bat             text eol=crlf
+lib/bravia.js          text eol=crlf
+lib/discovery.js       text eol=crlf
+lib/store.js           text eol=crlf
+public/app.js          text eol=crlf
+public/index.html      text eol=crlf
+public/style.css       text eol=crlf
+public/icon.svg        text eol=crlf
+
+# --- Kabuk scriptleri LF kalmalı (CRLF -> "/usr/bin/env bash\r" hatası) ---
+*.sh   text eol=lf
+
+# --- Windows toplu calistirma dosyalari CRLF ---
+*.bat  text eol=crlf
+
+# --- İkili dosyalar: asla dokunma ---
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.ico  binary
+*.ipa  binary
+*.p12  binary
+*.pem  binary
+*.key  binary
+
+# --- Üretilen/derlenmiş: diff''te gürültü yapmasın ---
+package-lock.json linguist-generated
+tools/reference/*.json linguist-generated

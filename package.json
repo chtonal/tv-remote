@@ -1,0 +1,24 @@
+{
+  "name": "tv-remote",
+  "version": "1.1.0",
+  "description": "Self-hosted web remote for Sony Bravia TVs on your local network (REST API + IRCC-IP + Simple IP control) + native iOS app in ios/",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "icons": "node tools/make-icons.js",
+    "icons:check": "node tools/make-icons.js --check",
+    "ircc:swift": "node tools/emit-ircc-swift.js",
+    "ircc:swift:check": "node tools/emit-ircc-swift.js --check",
+    "verify": "node tools/make-icons.js --check && node tools/emit-ircc-swift.js --check && node tools/verify-ircc.js",
+    "ircc:verify": "node tools/verify-ircc.js",
+    "ircc:refresh": "node tools/refresh-ircc-reference.js",
+    "test": "node --test test/",
+    "audit": "node tools/audit.js",
+    "gate": "npm run audit && npm test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e13" />
+  <title>Bravia Remote</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- PWA + iOS "Ana Ekrana Ekle" (yol haritası Faz 1) -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bravia" />
+  <meta name="mobile-web-app-capable" content="yes" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <line x1="8" y1="20" x2="16" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="12" y1="17" x2="12" y2="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span>Bravia&nbsp;Remote</span>
+    </div>
+
+    <div class="tv-picker" id="tvPickerWrap" hidden>
+      <span class="status-dot" id="tvStatusDot" title="Durum"></span>
+      <select id="tvSelect" aria-label="Televizyon seç"></select>
+      <button class="icon-btn" id="btnProbe" title="Durumu yenile" aria-label="Durumu yenile">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" id="btnEditTv" title="TV ayarları" aria-label="TV ayarları">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn danger" id="btnDelTv" title="TV'yi sil" aria-label="TV'yi sil">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M3 6h18M8 6V4h8v2m1 0v14H7V6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn ghost" id="btnScan">
+        <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        Ağda Tara
+      </button>
+      <button class="btn primary" id="btnAddTv">+ TV Ekle</button>
+      <span class="lan-link" id="lanLink" title="Bu adresi telefon/tabletten aç"></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Empty state -->
+    <section id="emptyState" class="empty">
+      <div class="empty-card">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" width="44" height="44"><rect x="2" y="4" width="20" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="8" y1="20" x2="16" y2="20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="17" x2="12" y2="20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        </div>
+        <h2>Henüz televizyon yok</h2>
+        <p>Ağdaki Sony Bravia TV'leri otomatik bulmak için taramayı başlatın, ya da TV'nin IP adresiyle manuel ekleyin.</p>
+        <div class="empty-actions">
+          <button class="btn primary" id="btnScanEmpty">Ağda Tara</button>
+          <button class="btn ghost" id="btnAddTvEmpty">+ TV Ekle</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Remote -->
+    <section id="remote" hidden>
+      <div class="status-strip" id="statusStrip">
+        <div class="pill" id="pillPower"><span class="pill-dot"></span><span id="powerLabel">—</span></div>
+        <div class="pill volume-pill">
+          <svg viewBox="0 0 24 24" width="13" height="13"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <div class="vol-track"><div class="vol-fill" id="volFill"></div></div>
+          <span id="volLabel">–</span>
+        </div>
+        <div class="pill" id="pillInput"><span class="pill-label">Giriş</span><span id="inputLabel">—</span></div>
+        <div class="pill model" id="modelLabel" hidden></div>
+        <div class="pill proto" id="protoLabel"></div>
+        <div class="offline-hint" id="offlineHint" hidden>
+          <span>TV'ye ulaşılamıyor — IP adresi değişmiş olabilir.</span>
+          <button id="btnOfflineScan">📡 Ağda Tara</button>
+          <button id="btnOfflineRediscover"
+                  title="Kayıtlı TV'yi MAC/serial parmak iziyle LAN'de arar; bulursa IP'yi kendisi düzeltir">🔁 Yeniden Keşfet</button>
+        </div>
+      </div>
+
+      <div class="remote-grid">
+        <!-- Left cluster: power / volume / channel -->
+        <div class="cluster">
+          <div class="power-row">
+            <button class="btn-power" id="btnPower" title="Aç / Kapat">
+              <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 3v9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.2 6.2a8.5 8.5 0 1 0 11.6 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="cluster-btns">
+            <button class="rbtn" data-action="mute" title="Sessize al">🔇</button>
+            <div class="vol-col">
+              <button class="rbtn" data-action="volup" title="Ses +">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              </button>
+              <span class="mini-label">SES</span>
+              <button class="rbtn" data-action="voldown" title="Ses −">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="vol-col">
+              <button class="rbtn" data-action="chup" title="Kanal +">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <span class="mini-label">KANAL</span>
+              <button class="rbtn" data-action="chdown" title="Kanal −">
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Middle cluster: d-pad -->
+        <div class="cluster dpad-cluster">
+          <div class="dpad">
+            <button class="rbtn dpad-btn" data-action="up" title="Yukarı">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="rbtn dpad-btn" data-action="left" title="Sol">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="rbtn ok-btn" data-action="ok" title="OK">OK</button>
+            <button class="rbtn dpad-btn" data-action="right" title="Sağ">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="rbtn dpad-btn" data-action="down" title="Aşağı">
+              <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="under-dpad">
+            <button class="rbtn wide" data-action="home" title="Ana menü">
+              <svg viewBox="0 0 24 24" width="15" height="15"><path d="M3 10.5L12 3l9 7.5M5 9.5V21h14V9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Ana Menü</span>
+            </button>
+            <button class="rbtn wide" data-action="back" title="Geri">
+              <svg viewBox="0 0 24 24" width="15" height="15"><path d="M9 5l-7 7 7 7M2 12h20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Geri</span>
+            </button>
+            <button class="rbtn small" data-action="options" title="Options">OPT</button>
+            <button class="rbtn small" data-action="input" title="Input">IN</button>
+            <button class="rbtn small" data-action="audio" title="Audio">AU</button>
+          </div>
+          <div class="color-row">
+            <button class="rbtn color red" data-action="red" title="Kırmızı" aria-label="Kırmızı tuş"></button>
+            <button class="rbtn color green" data-action="green" title="Yeşil" aria-label="Yeşil tuş"></button>
+            <button class="rbtn color yellow" data-action="yellow" title="Sarı" aria-label="Sarı tuş"></button>
+            <button class="rbtn color blue" data-action="blue" title="Mavi" aria-label="Mavi tuş"></button>
+          </div>
+        </div>
+
+        <!-- Right cluster: numbers + transport -->
+        <div class="cluster">
+          <div class="numpad">
+            <button class="rbtn num" data-action="num1">1</button>
+            <button class="rbtn num" data-action="num2">2</button>
+            <button class="rbtn num" data-action="num3">3</button>
+            <button class="rbtn num" data-action="num4">4</button>
+            <button class="rbtn num" data-action="num5">5</button>
+            <button class="rbtn num" data-action="num6">6</button>
+            <button class="rbtn num" data-action="num7">7</button>
+            <button class="rbtn num" data-action="num8">8</button>
+            <button class="rbtn num" data-action="num9">9</button>
+            <button class="rbtn num dot" data-action="dot">•</button>
+            <button class="rbtn num" data-action="num0">0</button>
+            <button class="rbtn num" data-action="display" title="Display">TV</button>
+          </div>
+          <div class="transport">
+            <button class="rbtn t" data-action="prev" title="Önceki">⏮</button>
+            <button class="rbtn t" data-action="rewind" title="Geri sar">⏪</button>
+            <button class="rbtn t play" data-action="play" title="Oynat">▶</button>
+            <button class="rbtn t" data-action="pause" title="Duraklat">⏸</button>
+            <button class="rbtn t" data-action="stop" title="Durdur">⏹</button>
+            <button class="rbtn t" data-action="forward" title="İleri sar">⏩</button>
+            <button class="rbtn t" data-action="next" title="Sonraki">⏭</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side panel -->
+      <aside class="side">
+        <nav class="tabs">
+          <button class="tab active" data-tab="inputs">Girişler</button>
+          <button class="tab" data-tab="apps">Uygulamalar</button>
+          <button class="tab" data-tab="macros">Makrolar</button>
+          <button class="tab" data-tab="extras">Diğer</button>
+        </nav>
+
+        <div class="tab-body" data-tabbody="inputs">
+          <div class="inputs-grid" id="inputsGrid">
+            <button class="input-btn" data-action="hdmi1">HDMI 1</button>
+            <button class="input-btn" data-action="hdmi2">HDMI 2</button>
+            <button class="input-btn" data-action="hdmi3">HDMI 3</button>
+            <button class="input-btn" data-action="hdmi4">HDMI 4</button>
+            <button class="input-btn" data-action="composite">AV / Composite</button>
+            <button class="input-btn" data-action="component">Component</button>
+          </div>
+          <div class="hint" id="inputsHint"></div>
+        </div>
+
+        <div class="tab-body" data-tabbody="apps" hidden>
+          <div class="apps-head">
+            <span id="appsCount"></span>
+            <button class="btn ghost sm" id="btnRefreshApps">Yenile</button>
+          </div>
+          <div class="apps-grid" id="appsGrid">
+            <div class="hint">Uygulamalar yükleniyor…</div>
+          </div>
+        </div>
+
+        <div class="tab-body" data-tabbody="macros" hidden>
+          <div class="macros-list" id="macrosList"></div>
+          <details class="macro-builder">
+            <summary>+ Yeni Makro</summary>
+            <div class="mb-body">
+              <input type="text" id="macroName" placeholder="Makro adı (ör. Netflix'i aç)" maxlength="64" />
+              <ol id="macroSteps"></ol>
+              <button class="btn ghost sm" id="btnAddStep">+ Adım ekle</button>
+              <div class="mb-actions">
+                <button class="btn primary sm" id="btnSaveMacro">Kaydet</button>
+              </div>
+            </div>
+          </details>
+          <div class="preset-row">
+            <button class="btn ghost sm" data-preset="netflix">⚡ Netflix'i aç</button>
+            <button class="btn ghost sm" data-preset="hdmi2">⚡ TV + HDMI 2 + Ses 20</button>
+            <button class="btn ghost sm" data-preset="off">⚡ TV'yi kapat</button>
+          </div>
+        </div>
+
+        <div class="tab-body" data-tabbody="extras" hidden>
+          <div class="extras-grid">
+            <button class="rbtn" data-action="subtitle">Altyazı</button>
+            <button class="rbtn" data-action="picoff">Görsel Off</button>
+            <button class="rbtn" data-action="wide">Wide</button>
+            <button class="rbtn" data-action="jump">Jump</button>
+            <button class="rbtn" data-action="syncmenu">Sync Menü</button>
+            <button class="rbtn" data-action="picturemode">Görsel Modu</button>
+            <button class="rbtn" data-action="video2">Video 2</button>
+            <button class="rbtn" data-action="demo">Demo</button>
+            <button class="rbtn" data-action="actionmenu">Action Menü</button>
+            <button class="rbtn" data-action="help">Yardım</button>
+            <button class="rbtn" data-action="androidmenu">Android Menü</button>
+            <button class="rbtn" data-action="flashplus">Flash +</button>
+            <button class="rbtn" data-action="flashminus">Flash −</button>
+            <button class="rbtn" data-action="powerOff">Kapat (Sleep)</button>
+          </div>
+          <div class="scene-row">
+            <span class="hint">Sahne:</span>
+            <button class="btn ghost sm" data-action="scene" data-params='{"value":"auto"}'>Auto</button>
+            <button class="btn ghost sm" data-action="scene" data-params='{"value":"general"}'>General</button>
+            <button class="btn ghost sm" data-action="scene" data-params='{"value":"auto24pSync"}'>24p</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Toasts -->
+  <div id="toasts"></div>
+
+  <!-- TV edit modal -->
+  <div class="modal-backdrop" id="tvModal" hidden>
+    <div class="modal">
+      <h3 id="tvModalTitle">TV Ayarları</h3>
+      <label>Ad <input type="text" id="tvName" placeholder="Örn. Ev TV" maxlength="64" /></label>
+      <label>IP adresi <input type="text" id="tvIp" placeholder="192.168.1.50" /></label>
+      <label>PSK (4 haneli anahtar, boş = sil) <input type="text" id="tvPsk" placeholder="0000" maxlength="16" /></label>
+      <div class="modal-test">
+        <button class="btn ghost sm" id="btnTestTv">Bağlantıyı test et</button>
+        <span class="test-result" id="tvTestResult"></span>
+      </div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btnTvCancel">Vazgeç</button>
+        <button class="btn primary" id="btnTvSave">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TV add modal (scan-first) -->
+  <div class="modal-backdrop" id="tvAddModal" hidden>
+    <div class="modal tv-modal">
+      <h3>Televizyon Ekle</h3>
+      <div class="modal-tabs" id="tvAddTabs">
+        <button class="mtab active" data-mtab="scan">📡 Ağda Tara</button>
+        <button class="mtab" data-mtab="manual">Manuel IP</button>
+      </div>
+
+      <div class="mtab-body" data-mtabbody="scan">
+        <div class="scan-modal-head">
+          <button class="btn primary sm" id="btnModalScan">Taramayı Başlat</button>
+          <span class="scan-progress" id="modalScanProgress"></span>
+        </div>
+        <ul class="scan-list" id="modalScanList">
+          <li class="hint">Ağdaki Sony Bravia TV'leri otomatik bulur. TV'de <b>IP kontrol</b> açık olmalı.<br/>Tarama ~15-25 saniye sürer; sonuçları dokunup eklersiniz.</li>
+        </ul>
+        <div class="scan-add" id="scanAddPanel" hidden>
+          <label>Ad <input type="text" id="scanName" maxlength="64" placeholder="Örn. Ev TV" /></label>
+          <label>PSK — 4 haneli anahtar (TV istiyorsa zorunlu) <input type="text" id="scanPsk" maxlength="16" placeholder="0000" /></label>
+          <div class="scan-add-actions">
+            <span class="test-result" id="scanAddResult"></span>
+            <button class="btn ghost sm" id="btnScanAddCancel">Geri</button>
+            <button class="btn primary sm" id="btnScanAdd">Bağlan ve Kaydet</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mtab-body" data-mtabbody="manual" hidden>
+        <label>Ad (isteğe bağlı) <input type="text" id="manualName" maxlength="64" placeholder="Örn. Ev TV" /></label>
+        <label>IP adresi <input type="text" id="manualIp" placeholder="203.0.113.23" /></label>
+        <label>PSK — 4 haneli anahtar (isteğe bağlı) <input type="text" id="manualPsk" maxlength="16" placeholder="0000" /></label>
+        <div class="modal-test">
+          <button class="btn ghost sm" id="btnManualTest">Bağlantıyı test et</button>
+          <span class="test-result" id="manualTestResult"></span>
+        </div>
+        <div class="modal-actions" style="justify-content:flex-end">
+          <button class="btn primary" id="btnManualAdd">Ekle</button>
+        </div>
+      </div>
+
+      <p class="hint">
+        TV'de: <b>Ayarlar → Ağı ve İnternet → Ev ağı ayarları → IP kontrol</b> açık olmalı (Simple IP control: AÇIK; yeni TV'lerde <b>Kimlik doğrulama: Normal</b> + PSK önerilir).<br/>
+        Ekli TV'ler IP üzerinden hatırlanır; TV'nin IP'si değişirse tarama ile yeniden bulunur.
+      </p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="btnTvAddClose">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PIN kapısı (sunucu TV_REMOTE_PIN ile başlatıldığında görünür) -->
+  <div class="modal-backdrop" id="pinGate" hidden>
+    <div class="modal">
+      <h3>PIN gerekli</h3>
+      <p class="hint" style="margin:0">Bu kumanda PIN ile korunuyor. Ayarladığınız 4 haneli PIN'i girin.</p>
+      <label>PIN <input type="password" id="pinInput" inputmode="numeric" autocomplete="current-password" maxlength="16" placeholder="••••" /></label>
+      <div class="modal-test"><span class="test-result" id="pinResult"></span></div>
+      <div class="modal-actions">
+        <button class="btn primary" id="btnPinSubmit">Giriş</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

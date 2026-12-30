@@ -1,0 +1,202 @@
+name: iOS build
+
+# Two ways to get an installable app out of this workflow:
+#
+#   1. "build-unsigned" runs on every push and ALWAYS works with zero
+#      configuration. It produces an .ipa that is not signed. You download it
+#      and re-sign it on your phone with AltStore or Sideloadly using a FREE
+#      Apple ID. No Mac, no paid developer account.
+#
+#   2. "testflight" only runs when you trigger it manually (Actions tab ->
+#      iOS build -> Run workflow) AND you configured the secrets below.
+#      It needs a PAID Apple Developer Program membership ($99/year), because
+#      TestFlight is not available on free Apple accounts.
+#
+# Secrets for the TestFlight job (all optional otherwise):
+#   APPLE_TEAM_ID              developer.apple.com -> Membership
+#   APPLE_CERT_BASE64          base64 of a .p12 distribution certificate
+#   APPLE_CERT_PASSWORD        the password used when exporting that .p12
+#   APPLE_PROFILES_BASE64      base64 of the .mobileprovision file
+#   ASC_KEY_ID                 App Store Connect -> Users and Access -> Integrations
+#   ASC_ISSUER_ID              the issuer id on that same page
+#   ASC_KEY_P8_BASE64          base64 of the downloaded AuthKey_XXXX.p8
+
+on:
+  push:
+    # 'master' da listelenir: `git config init.defaultBranch` ayarlanmadıysa
+    # git 2.53 hâlâ `master` üretir ve yalnızca `main` yazmak CI'ı SESSİZCE
+    # çalıştırmaz.
+    branches: [main, master]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: ios
+
+jobs:
+  build-unsigned:
+    name: Build unsigned .ipa
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build (no code signing)
+        run: |
+          rm -rf build
+          mkdir -p build
+          xcodebuild archive \
+            -project BraviaRemote.xcodeproj \
+            -scheme BraviaRemote \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/BraviaRemote.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package .ipa
+        run: |
+          APP=build/BraviaRemote.xcarchive/Products/Applications/BraviaRemote.app
+          test -d "$APP" || { echo "app bulunamadi: $APP" >&2; exit 1; }
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          ( cd build && zip -qry BraviaRemote-unsigned.ipa Payload )
+          ls -lh build/*.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BraviaRemote-unsigned-ipa
+          path: ios/build/BraviaRemote-unsigned.ipa
+          if-no-files-found: error
+
+  testflight:
+    name: Sign and upload to TestFlight
+    runs-on: macos-latest
+    needs: build-unsigned
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are configured
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          CERT: ${{ secrets.APPLE_CERT_BASE64 }}
+          PROFILE: ${{ secrets.APPLE_PROFILES_BASE64 }}
+        run: |
+          if [ -z "$TEAM" ] || [ -z "$CERT" ] || [ -z "$PROFILE" ]; then
+            echo "::error::TestFlight icin APPLE_TEAM_ID / APPLE_CERT_BASE64 / APPLE_PROFILES_BASE64 gerekli."
+            echo "::error::TestFlight ucretsiz Apple hesabinda YOKTUR; odemeli Apple Developer Program lazim."
+            exit 1
+          fi
+
+      - name: Install XcodeGen and fastlane
+        run: |
+          brew install xcodegen
+          brew install fastlane
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Import certificate and provisioning profile
+        env:
+          CERT_B64: ${{ secrets.APPLE_CERT_BASE64 }}
+          CERT_PW: ${{ secrets.APPLE_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.APPLE_PROFILES_BASE64 }}
+          KEYCHAIN: build.keychain
+          KEYCHAIN_PW: ${{ github.run_id }}
+        run: |
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security default-keychain -s "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+
+          echo "$CERT_B64" | base64 --decode > cert.p12
+          security import cert.p12 -k "$KEYCHAIN" -P "$CERT_PW" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f cert.p12
+
+          echo "$PROFILE_B64" | base64 --decode > profile.mobileprovision
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp profile.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/"
+          rm -f profile.mobileprovision
+
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PW" "$KEYCHAIN"
+
+      - name: Archive (signed)
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          rm -rf build/archive
+          mkdir -p build/archive
+          xcodebuild archive \
+            -project BraviaRemote.xcodeproj \
+            -scheme BraviaRemote \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/archive/BraviaRemote.xcarchive \
+            -allowProvisioningUpdates \
+            DEVELOPMENT_TEAM="$TEAM"
+
+      - name: Export .ipa for TestFlight
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>uploadSymbols</key><true/>
+            <key>compileBitcode</key><false/>
+          </dict>
+          </plist>
+          PLIST
+
+          xcodebuild -exportArchive \
+            -archivePath build/archive/BraviaRemote.xcarchive \
+            -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -allowProvisioningUpdates
+
+      - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8_B64" ]; then
+            echo "::warning::App Store Connect API key yok; .ipa artifact olarak birakiyor."
+            exit 0
+          fi
+          mkdir -p private_keys
+          echo "$ASC_KEY_P8_B64" | base64 --decode > private_keys/AuthKey.p8
+
+          fastlane pilot upload_to_testflight \
+            --ipa build/export/BraviaRemote.ipa \
+            --app_identifier net.tvremote.braviaremote \
+            --api_key_path private_keys/AuthKey.p8 \
+            --issuer "$ASC_ISSUER_ID" \
+            --key_id "$ASC_KEY_ID" \
+            --skip_waiting_for_build_processing true
+
+      - name: Upload signed .ipa artifact (fallback)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BraviaRemote-signed-ipa
+          path: ios/build/export/*.ipa
+          if-no-files-found: ignore

@@ -1,0 +1,15 @@
+# Xcode / Swift artefaktları
+build/
+DerivedData/
+*.xcodeproj
+!project.yml
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.mobileprovision
+*.cer
+*.p12
+.DS_Store

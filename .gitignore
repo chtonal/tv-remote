@@ -1,0 +1,18 @@
+node_modules/
+data/
+*.log
+.DS_Store
+
+# Faz 2.4 — yerel TLS. OZEL ANAHTAR asla commit'e gitmez.
+certs/
+*.pem
+*.key
+*.p12
+*.mobileprovision
+
+# iOS ciktilari
+ios/build/
+*.xcodeproj
+*.ipa
+*.dSYM.zip
+*.dSYM
