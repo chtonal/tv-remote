@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Kumandanın alt bölümleri (renk tuşları, girişler, sayılar, oynatma).
 /// `RemoteView`'dan ayrı tutuldu ki dosya boyutları okunabilir kalsın.
+@MainActor
 enum RemoteViewSections {
 
     static func colorRow(vm: RemoteViewModel) -> some View {

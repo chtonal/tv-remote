@@ -50,7 +50,7 @@ struct ContentView: View {
             Text("Yerel ağdaki Sony Bravia TV'leri keşfedin veya IP adresiyle manuel ekleyin.")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Button { showAdd = true } label {
+            Button { showAdd = true } label: {
                 Label("Televizyon ekle", systemImage: "plus.circle.fill").font(.body.bold())
             }
             .padding(.top, 6)

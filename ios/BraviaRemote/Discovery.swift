@@ -74,9 +74,10 @@ final class Discovery: NSObject, ObservableObject {
     private func endpointHostText(_ endpoint: NWEndpoint) -> String? {
         switch endpoint {
         case let .hostPort(host, _):
-            return String(host)
-        case let .service(_, _, _, _, host):
-            if let host = host { return String(host) }
+            return host.debugDescription
+        case let .service(_, _, _, _):
+            // .service endpoint'inde host yok (name/type/domain/interface). TV IP'sini
+            // bulmak icin service cozumleme (NWResolver/baglanma) gerekir — bkz. ROADMAP not.
             return nil
         default:
             return nil
@@ -84,7 +85,7 @@ final class Discovery: NSObject, ObservableObject {
     }
 
     private func serviceName(_ endpoint: NWEndpoint) -> String? {
-        if case let .service(name, _, _, _, _) = endpoint, !name.isEmpty { return name }
+        if case let .service(name, _, _, _) = endpoint, !name.isEmpty { return name }
         return nil
     }
 

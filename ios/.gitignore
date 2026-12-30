@@ -13,3 +13,8 @@ xcuserdata/
 *.cer
 *.p12
 .DS_Store
+
+# xtool (Linux) build artefaktlari
+.bsp/
+xtool/
+xtool.yml

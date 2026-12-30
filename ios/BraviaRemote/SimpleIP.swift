@@ -34,7 +34,7 @@ enum SimpleIP {
         var i = 0
         while i + messageLength <= bytes.count {
             if bytes[i] == 0x2A && bytes[i + 1] == 0x53 && bytes[i + 23] == 0x0A {
-                let type = Character(UnicodeScalar(UInt32(bytes[i + 2])))
+                let type = Character(UnicodeScalar(UInt32(bytes[i + 2]))!)  // byte 0...255 hep gecerli scalar (surrogate 0xD800+ cok yuksek)
                 let fourCC = String(decoding: bytes[(i + 3)..<(i + 7)], as: UTF8.self)
                 let params = String(decoding: bytes[(i + 7)..<(i + 23)], as: UTF8.self)
                 out.append(SimpleMessage(type: type, fourCC: fourCC, params: params))
@@ -168,7 +168,7 @@ private final class TCPSession {
     }
 
     private func beginReceive() {
-        conn.receive(minimumCompleteAmount: 1) { [weak self] data, _, _, err in
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, err in
             guard let self = self else { return }
             if let err = err {
                 // Akış kapandı: elimizdeki mesajlarla çöz (yanıt zaten gelmiş olabilir)
